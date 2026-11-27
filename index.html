@@ -1,0 +1,1455 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>立体图形模拟器</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f0f4f8; --white: #fbfdff; --ink: #132c46; --muted: #526679;
+  --line: #cbd9e6; --blue: #164e85; --section: #a73555; --wash: #e2ecf6;
+  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --display: "Kaiti SC", "KaiTi", "Noto Serif CJK SC", serif;
+  --mono: "SF Mono", "IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--sans); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--white); border-radius: 5px; min-height: 36px; padding: 6px 11px; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--wash); border-color: #98b3cc; }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"] { background: var(--blue); color: white; border-color: var(--blue); }
+button[aria-pressed="true"]:hover:not(:disabled), .primary:hover:not(:disabled) { background: #103e6d; color: white; }
+button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 3px solid #9c2f4e; outline-offset: 2px; }
+.primary { color: white; background: var(--blue); border-color: var(--blue); }
+h1, h2, h3, p, figure { margin: 0; }
+main { width: min(1370px, calc(100% - 64px)); margin: 0 auto; padding: 24px 0 30px; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-bottom: 18px; }
+.identity { display: flex; align-items: center; gap: 14px; }
+.mark { flex: none; width: 47px; height: 47px; border: 1px solid #9eb6cb; border-radius: 7px; display: grid; place-items: center; background: #e8eff7; }
+.mark canvas { width: 36px; height: 36px; }
+.subject { color: var(--blue); font-size: 12px; font-weight: 650; letter-spacing: .09em; }
+h1 { font: 700 clamp(25px, 3.3vw, 38px)/1.19 var(--display); letter-spacing: .04em; }
+.actions, .tabs, .segments, .view-actions, .presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); margin-bottom: 7px; }
+.tabs button { min-height: 40px; padding: 6px 17px; font-weight: 650; }
+.presets { justify-content: flex-end; }
+.presets span { color: var(--muted); font-size: 12px; margin-right: 3px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(305px, 352px); gap: 14px; align-items: start; }
+.visuals, .sidebar { min-width: 0; display: grid; gap: 12px; }
+.panel { background: var(--white); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.viewport { position: relative; }
+.viewport-top { position: absolute; z-index: 1; inset: 14px 14px auto; display: flex; justify-content: space-between; gap: 6px; align-items: start; pointer-events: none; }
+.viewport-name { padding: 7px 10px; background: #f8fbffd9; border: 1px solid #c5d5e5; border-radius: 4px; font-weight: 700; }
+.view-actions { pointer-events: auto; justify-content: end; }
+.view-actions button { padding: 4px 8px; font-size: 12px; min-height: 32px; }
+#scene { display: block; touch-action: none; width: 100%; height: clamp(395px, 54vh, 610px); cursor: crosshair; }
+#scene.orbiting { cursor: grabbing; }
+.viewport-bottom { position: absolute; inset: auto 14px 12px; display: flex; justify-content: space-between; align-items: end; pointer-events: none; gap: 6px; }
+.legend, .scale { background: #f8fbffdf; border: 1px solid #c5d5e5; border-radius: 4px; padding: 4px 8px; color: var(--muted); font-size: 11px; }
+.legend { display: flex; gap: 6px 12px; flex-wrap: wrap; }
+.legend span { white-space: nowrap; }
+.swatch { display: inline-block; width: 9px; height: 9px; border: 1px solid #5d90bc; background: #a6c5e2; margin-right: 5px; }
+.swatch.slice { border-color: var(--section); background: #efbdce; }
+.scale { font-family: var(--mono); white-space: nowrap; }
+.statusbar { min-height: 42px; background: var(--white); border-top: 1px solid var(--line); display: flex; align-items: center; padding: 7px 13px; gap: 9px; }
+.status-dot { border-radius: 50%; width: 7px; height: 7px; background: var(--blue); flex: none; }
+#status[data-tone="warn"] { color: #8c2442; }
+#status[data-tone="warn"]::before { content: '注意 · '; }
+.projections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px; }
+.projection { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; text-align: left; border-color: transparent; padding: 4px 8px; }
+.projection:hover:not(:disabled) { background: #edf4fb; }
+.projection span { font-weight: 650; font-size: 12px; }
+.projection canvas { width: 100%; height: 70px; display: block; }
+.card { padding: 15px; }
+.card h2 { font-size: 17px; font-weight: 750; line-height: 1.25; }
+.card h3 { font-size: 13px; font-weight: 700; }
+.subtle { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.card-header { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-bottom: 9px; }
+.card-header button { min-height: 28px; padding: 3px 7px; font-size: 12px; }
+.controls { display: grid; gap: 10px; }
+.segments { gap: 4px; }
+.segments button { flex: 1; padding: 5px 6px; font-size: 12px; }
+.points { display: grid; gap: 5px; }
+.point { display: grid; grid-template-columns: 21px 1fr 29px; gap: 7px; align-items: center; min-height: 30px; padding: 0 0 0 1px; }
+.point output { background: #eef4fa; border: 1px solid #dbe6f0; border-radius: 4px; padding: 4px 7px; font: 12px var(--mono); }
+.point button { min-height: 28px; padding: 0 5px; font-size: 16px; }
+.letter { color: var(--section); font: 700 13px var(--mono); }
+.coords { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.coords label { min-width: 0; display: grid; gap: 3px; color: var(--muted); font: 12px var(--mono); }
+.coords input { min-width: 0; width: 100%; height: 34px; padding: 2px 5px; border-radius: 4px; border: 1px solid var(--line); background: white; font-family: var(--mono); }
+details { border-top: 1px solid var(--line); padding-top: 7px; }
+summary { color: var(--blue); cursor: pointer; font-size: 12px; }
+.form-stack { display: grid; gap: 7px; margin-top: 7px; }
+.section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 9px; }
+.section-head h2 { font-size: 16px; }
+.section-head output { padding-left: 7px; color: var(--section); font-size: 12px; text-align: right; }
+.section-card { padding: 13px; }
+#section-diagram { display: block; background: #f5f8fd; border: 1px solid #dbe5ef; border-radius: 4px; width: 100%; height: 142px; }
+#section-info { margin-top: 6px; }
+.checkbox { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.checkbox input { accent-color: var(--blue); }
+.equation { font: 11px/1.5 var(--mono); overflow-wrap: anywhere; }
+.caption { border-top: 1px solid var(--line); padding-top: 9px; }
+#practice [role="status"] { min-height: 19px; color: var(--blue); font-weight: 650; }
+#practice [data-tone="warn"] { color: #8c2442; }
+#practice-points { font-family: var(--mono); font-size: 12px; }
+.footer { margin-top: 12px; color: var(--muted); font-size: 12px; }
+@media (max-width: 875px) { main { width: calc(100% - 28px); } .workspace { grid-template-columns: minmax(0, 1fr) 285px; gap: 9px; } }
+@media (max-width: 700px) {
+  main { width: calc(100% - 18px); padding-top: 12px; }
+  header { margin-bottom: 11px; gap: 8px; flex-wrap: wrap; }
+  .identity { gap: 7px; }
+  .mark { width: 34px; height: 34px; } .mark canvas { width: 27px; height: 27px; }
+  .actions button { min-height: 31px; font-size: 12px; padding: 3px 6px; }
+  .toolbar { flex-wrap: wrap; gap: 6px; }
+  .tabs button { min-height: 36px; padding: 4px 13px; }
+  .presets { justify-content: start; }
+  .presets button { min-height: 29px; padding: 3px 7px; font-size: 12px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  #scene { height: clamp(322px, 48vh, 450px); }
+  .viewport-top { inset: 8px 8px auto; } .viewport-bottom { inset: auto 8px 8px; }
+  .viewport-name { font-size: 12px; padding: 5px 7px; }
+  .view-actions button { min-height: 28px; padding: 3px 6px; }
+  .projection canvas { height: 53px; }
+  .card { padding: 12px; }
+}
+.model-library { padding: 8px; margin-bottom: 12px; }
+.model-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.model-tile { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; gap: 2px; padding: 4px 2px; font-size: 12px; border-color: transparent; }
+.model-tile canvas { width: 38px; height: 30px; display: block; pointer-events: none; }
+.model-tile[aria-pressed="true"], .model-tile[aria-pressed="true"]:hover { color: var(--blue); background: #e2ecf6; border-color: #8daecc; font-weight: 700; }
+.solid-presets { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.presets select { font: inherit; color: inherit; background: var(--white); border: 1px solid var(--line); border-radius: 5px; min-height: 36px; max-width: 100%; padding: 4px; }
+.presets select:focus-visible { outline: 3px solid #9c2f4e; outline-offset: 2px; }
+@media (max-width: 980px) { .model-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 410px) { .model-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .presets select { font-size: 12px; min-height: 29px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="identity">
+      <div class="mark" aria-hidden="true"><canvas id="mark"></canvas></div>
+      <div><p class="subject">行测 · 判断推理</p><h1>立体图形模拟器</h1></div>
+    </div>
+    <div class="actions"><button type="button" id="undo" title="撤销（Ctrl 或 ⌘ + Z）">↶ 撤销</button><button type="button" id="clear-model">清空模型</button></div>
+  </header>
+  <div class="toolbar">
+    <nav class="tabs" aria-label="操作模式">
+      <button type="button" data-mode="build" aria-pressed="false">搭积木</button>
+      <button type="button" data-mode="cut" aria-pressed="true">三点定截面</button>
+      <button type="button" data-mode="solid" aria-pressed="false">单体模型</button>
+      <button type="button" data-mode="practice" aria-pressed="false">截面练习</button>
+    </nav>
+    <div class="presets" id="presets" aria-label="模型示例">
+      <span>载入示例</span><button type="button" data-preset="cube">正方体</button><button type="button" data-preset="steps">阶梯</button><button type="button" data-preset="hollow">空心方框</button>
+      <select id="more-blocks" aria-label="更多积木模型"><option value="">更多积木模型</option><option value="wall">L 形墙</option><option value="tower">错层双塔</option><option value="bridge">拱门</option><option value="pyramid">方块金字塔</option><option value="corner">缺角立方体</option><option value="cross">十字体</option></select>
+    </div>
+  </div>
+  <section class="panel model-library" id="model-library" aria-label="选择单体模型" hidden><div class="model-grid" id="model-grid"></div></section>
+  <div class="workspace">
+    <div class="visuals">
+      <section class="panel" aria-label="3D 工作区">
+        <div class="viewport">
+          <div class="viewport-top">
+            <span class="viewport-name" id="view-name">空间视图</span>
+            <div class="view-actions"><button type="button" id="zoom-out" aria-label="缩小">−</button><button type="button" id="zoom-in" aria-label="放大">＋</button><button type="button" id="fit">重置视角</button></div>
+          </div>
+          <canvas id="scene" tabindex="0" aria-label="立体编辑区。拖动或用方向键旋转，点击按当前模式操作。"></canvas>
+          <div class="viewport-bottom">
+            <div class="legend"><span><i class="swatch"></i><span id="body-legend">积木</span></span><span id="slice-legend"><i class="swatch slice"></i>截面</span></div>
+            <output class="scale" id="model-count">0 个单位方块</output>
+          </div>
+        </div>
+        <div class="statusbar"><i class="status-dot" aria-hidden="true"></i><p id="status" role="status"></p></div>
+      </section>
+      <section class="panel projections" aria-label="三视图，点击切换主画面">
+        <button type="button" class="projection" data-view="front" aria-label="切换主视图"><span>主视图</span><canvas id="front"></canvas></button>
+        <button type="button" class="projection" data-view="right" aria-label="切换右视图"><span>右视图</span><canvas id="right"></canvas></button>
+        <button type="button" class="projection" data-view="top" aria-label="切换俯视图"><span>俯视图</span><canvas id="top"></canvas></button>
+      </section>
+    </div>
+    <aside class="sidebar">
+      <section class="panel card controls" id="build" hidden>
+        <h2>放置积木</h2>
+        <div class="segments" aria-label="搭建工具">
+          <button type="button" data-tool="add" aria-pressed="true">放置</button><button type="button" data-tool="remove" aria-pressed="false">逐格移除</button>
+        </div>
+        <p class="subtle">点击地面或已有积木的面。拖动旋转，滚轮缩放。</p>
+        <h3>长方体尺寸</h3>
+        <div class="coords">
+          <label>X · 长<input id="size-x" type="number" min="1" max="12" step="1" value="1"></label>
+          <label>Y · 宽<input id="size-y" type="number" min="1" max="12" step="1" value="1"></label>
+          <label>Z · 高<input id="size-z" type="number" min="1" max="12" step="1" value="1"></label>
+        </div>
+        <details><summary>按坐标放置</summary>
+          <form id="block-form" class="form-stack">
+            <p class="subtle">输入长方体最低角的整数坐标，可放置悬空方块。</p>
+            <div class="coords">
+              <label>X<input id="block-x" required type="number" min="-24" max="24" step="1" value="0"></label>
+              <label>Y<input id="block-y" required type="number" min="-24" max="24" step="1" value="0"></label>
+              <label>Z<input id="block-z" required type="number" min="0" max="23" step="1" value="0"></label>
+            </div><button type="submit" class="primary">放置长方体</button>
+          </form>
+        </details>
+      </section>
+      <section class="panel card controls" id="cut">
+        <div class="solid-presets" id="solid-presets" hidden>
+          <div class="card-header"><h2 id="solid-name"></h2></div>
+          <div class="segments" aria-label="快捷切面"><button type="button" data-cut="level">横切</button><button type="button" data-cut="vertical">竖切</button><button type="button" data-cut="slant">斜切</button></div>
+          <p class="subtle" id="solid-description"></p>
+        </div>
+        <div class="card-header"><h2>选取三点</h2><button type="button" id="clear-points">清除选点</button></div>
+        <div class="segments" aria-label="吸附方式">
+          <button type="button" data-snap="vertex" aria-pressed="true">顶点</button><button type="button" data-snap="midpoint" aria-pressed="false">棱中点</button><button type="button" data-snap="free" aria-pressed="false">面上任意点</button>
+        </div>
+        <p class="subtle" id="smooth-hint" hidden>点击曲面选点，或用下方坐标指定切面。</p>
+        <div class="points" id="points"></div>
+        <details><summary>按坐标选点</summary>
+          <form id="point-form" class="form-stack">
+            <p class="subtle">支持小数，可在物体内部或外部定点。</p>
+            <div class="coords">
+              <label>X<input id="point-x" required type="number" step="any" value="0"></label>
+              <label>Y<input id="point-y" required type="number" step="any" value="0"></label>
+              <label>Z<input id="point-z" required type="number" step="any" value="0"></label>
+            </div><button type="submit" class="primary">加入选点</button>
+          </form>
+        </details>
+      </section>
+      <section class="panel card controls" id="practice" hidden>
+        <div class="card-header"><h2>判断截面形状</h2><button type="button" id="next-question">下一题 →</button></div>
+        <p id="question-prompt"></p><p class="subtle" id="practice-points"></p>
+        <div class="segments" id="choices" aria-label="截面形状选项">
+          <button type="button" data-answer="3" aria-pressed="false">三角形</button><button type="button" data-answer="4" aria-pressed="false">四边形</button><button type="button" data-answer="5" aria-pressed="false">五边形</button><button type="button" data-answer="6" aria-pressed="false">六边形</button>
+        </div>
+        <p id="practice-feedback" role="status"></p>
+        <button type="button" id="reveal" class="primary" disabled>验证并显示截面</button>
+      </section>
+      <section class="panel card section-card" id="section-panel" aria-label="截面正视图">
+        <div class="section-head"><h2>截面正视图</h2><output id="section-shape"></output></div>
+        <canvas id="section-diagram" aria-label="沿切面法线观察的截面"></canvas>
+        <p class="subtle" id="section-info"></p>
+        <p class="subtle equation" id="section-equation"></p>
+      </section>
+      <div class="panel card controls" id="display-controls">
+        <label class="checkbox"><input type="checkbox" id="show-plane" checked>在 3D 中显示切面和轮廓</label>
+      </div>
+    </aside>
+  </div>
+  <p class="footer">拖动旋转 · 滚轮缩放 · 点击三视图切换视角 · 通过三个不共线的点确定切面</p>
+</main>
+<script>
+'use strict';
+// Single-solid geometry. Face vertices are wound counterclockwise from outside.
+const radialSteps = 64;
+const ring = (sides, radius, z, phase = 0) => Array.from({ length: sides }, (_, i) => {
+  const theta = phase + 2 * Math.PI * i / sides;
+  return [radius * Math.cos(theta), radius * Math.sin(theta), z];
+});
+
+function faceStrip(lower, upper) {
+  const count = Math.max(lower.length, upper.length);
+  return Array.from({ length: count }, (_, i) => {
+    const j = (i + 1) % count;
+    if (upper.length === 1) return [lower[i], lower[j], upper[0]];
+    if (lower.length === 1) return [lower[0], upper[j], upper[i]];
+    return [lower[i], lower[j], upper[j], upper[i]];
+  });
+}
+
+function closedStack(rings) {
+  const polygons = rings.slice(1).flatMap((upper, i) => faceStrip(rings[i], upper));
+  if (rings[0].length > 1) polygons.push(rings[0].slice().reverse());
+  if (rings.at(-1).length > 1) polygons.push(rings.at(-1));
+  return polygons;
+}
+
+function boxMesh(x, y, z) {
+  const base = [[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]];
+  return closedStack([base, base.map(([a,b]) => [a,b,z])]);
+}
+
+function sphereMesh(hemisphere) {
+  const radius = 1.48;
+  const parallels = hemisphere ? 14 : 28;
+  const start = hemisphere ? 0 : -Math.PI / 2;
+  const height = hemisphere ? 0 : radius;
+  const rings = Array.from({ length: parallels + 1 }, (_, i) => {
+    const latitude = start + (Math.PI / 2 - start) * i / parallels;
+    const z = height + radius * Math.sin(latitude);
+    return Math.abs(Math.cos(latitude)) < EPS ? [[0,0,z]] : ring(radialSteps, radius * Math.cos(latitude), z);
+  });
+  return closedStack(rings);
+}
+
+function tubeMesh() {
+  const outer = [ring(radialSteps, 1.58, 0), ring(radialSteps, 1.58, 2.5)];
+  const inner = [ring(radialSteps, .81, 0), ring(radialSteps, .81, 2.5)];
+  return [
+    ...faceStrip(...outer),
+    ...faceStrip(...inner).map(face => face.reverse()),
+    ...faceStrip(outer[0], inner[0]).map(face => face.reverse()),
+    ...faceStrip(outer[1], inner[1])
+  ];
+}
+
+const solidCatalog = {
+  cube: { name: '正方体', tip: '试试改变三个点的高低，观察四边形怎样变成五边形或六边形。', make: () => boxMesh(1.25, 1.25, 2.5) },
+  box: { name: '长方体', tip: '平行于底面的截面和底面全等。斜切时观察切面经过了哪些面。', make: () => boxMesh(1.8, 1.16, 2.3) },
+  cylinder: { name: '圆柱', curved: true, tip: '横切是圆，沿轴竖切是矩形。避开上下底面的斜切可以得到椭圆。', make: () => closedStack([ring(radialSteps, 1.4, 0), ring(radialSteps, 1.4, 2.7)]) },
+  cone: { name: '圆锥', curved: true, tip: '比较平行于底面、经过锥尖和避开锥尖的三种切法。', make: () => closedStack([ring(radialSteps, 1.55, 0), [[0,0,2.85]]]) },
+  frustum: { name: '圆台', curved: true, tip: '上下底面大小不同。沿轴竖切时比较截面的两条平行边。', make: () => closedStack([ring(radialSteps, 1.6, 0), ring(radialSteps, .9, 2.45)]) },
+  sphere: { name: '球体', curved: true, tip: '有面积的平面截面都是圆。把切面移离球心，观察圆的大小。', make: () => sphereMesh(false) },
+  hemisphere: { name: '半球', curved: true, tip: '比较经过球心的竖切和平行于底面的横切，留意平底是否截断圆弧。', make: () => sphereMesh(true) },
+  tube: { name: '空心圆柱', curved: true, tip: '横切可看到圆环，沿轴竖切会出现分开的两个区域。', make: tubeMesh },
+  triangle: { name: '三棱柱', tip: '横切保留三角形底面的轮廓。用斜切比较边数。', make: () => closedStack([ring(3, 1.68, 0, Math.PI / 2), ring(3, 1.68, 2.65, Math.PI / 2)]) },
+  hexagon: { name: '六棱柱', tip: '观察六条侧棱，判断切面是否与每条棱都相交。', make: () => closedStack([ring(6, 1.55, 0), ring(6, 1.55, 2.55)]) },
+  pyramid: { name: '四棱锥', tip: '用横切比较相似四边形，再试试经过顶点的切法。', make: () => closedStack([ring(4, 1.78, 0, Math.PI / 4), [[0,0,2.85]]]) },
+  tetrahedron: { name: '四面体', tip: '尝试让切面避开一个顶点，分别观察三边形和四边形截面。', make: () => closedStack([ring(3, 1.62, 0, Math.PI / 2), [[0,0,1.62 * Math.sqrt(2)] ]]) }
+};
+
+function makeSolid(id) {
+  const spec = solidCatalog[id];
+  if (spec.mesh) return spec.mesh;
+  const polygons = spec.make();
+  const bounds = { min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] };
+  const vertices = new Map(), edges = new Map();
+  const faces = polygons.map((points, index) => {
+    const normal = unit(cross(sub(points[1], points[0]), sub(points[2], points[0])));
+    const center = mul(points.reduce(add, [0,0,0]), 1 / points.length);
+    points.forEach((a, i) => {
+      const b = points[(i + 1) % points.length];
+      const aKey = geomKey(a), id = edgeKey(aKey, geomKey(b));
+      if (!vertices.has(aKey)) a.forEach((value, axis) => {
+        bounds.min[axis] = Math.min(bounds.min[axis], value);
+        bounds.max[axis] = Math.max(bounds.max[axis], value);
+      });
+      vertices.set(aKey, a);
+      if (!edges.has(id)) edges.set(id, { points: [a,b], faces: [] });
+      edges.get(id).faces.push(index);
+    });
+    return { points, normal, center, index };
+  });
+  spec.mesh = { faces, vertices: [...vertices.values()], edges: [...edges.values()], bounds, curved: Boolean(spec.curved), id };
+  return spec.mesh;
+}
+
+function solidSection(mesh, points) {
+  const plane = planeFor(points);
+  const result = { plane, patches: [], boundary: [], area: 0, loops: [], approx: mesh.curved };
+  if (!plane || plane.degenerate) return result;
+  const lines = new Map(), coplanar = new Map(), edgeContacts = new Map();
+  const distance = point => dot(plane.normal, point) - plane.offset;
+  const segmentId = (a, b) => edgeKey(geomKey(a), geomKey(b));
+  for (const face of mesh.faces) {
+    const distances = face.points.map(distance);
+    if (Math.min(...distances) > EPS || Math.max(...distances) < -EPS) continue;
+    if (distances.every(d => Math.abs(d) <= EPS)) {
+      face.points.forEach((a, i) => {
+        const b = face.points[(i + 1) % face.points.length];
+        const id = segmentId(a, b);
+        if (coplanar.has(id)) coplanar.delete(id);
+        else coplanar.set(id, [a, b]);
+      });
+      continue;
+    }
+    const intersections = new Map();
+    face.points.forEach((a, i) => {
+      const j = (i + 1) % face.points.length;
+      const da = distances[i], db = distances[j];
+      if (Math.abs(da) <= EPS) intersections.set(geomKey(a), a);
+      if ((da > EPS && db < -EPS) || (da < -EPS && db > EPS)) {
+        const intersection = add(a, mul(sub(face.points[j], a), da / (da - db)));
+        intersections.set(geomKey(intersection), intersection);
+      }
+    });
+    const hits = [...intersections.values()];
+    if (hits.length !== 2) continue;
+    const id = segmentId(...hits);
+    const positive = distances.some(d => d > EPS);
+    const negative = distances.some(d => d < -EPS);
+    if (positive && negative) lines.set(id, hits);
+    else {
+      // When two faces meet at a cut edge, they must approach it from opposite sides.
+      const prior = edgeContacts.get(id);
+      if (prior && prior.positive !== positive) lines.set(id, hits);
+      else edgeContacts.set(id, { positive });
+    }
+  }
+  for (const [id, edge] of coplanar) lines.set(id, edge);
+  const loops = boundaryLoops([...lines.values()]);
+  if (!loops) return result;
+  result.loops = loops.filter(loop => loop.length >= 3 && polygonArea(loop, plane) > EPS);
+  result.patches = result.loops;
+  result.boundary = result.loops.flatMap(loop => loop.map((a, i) => [a, loop[(i + 1) % loop.length]]));
+  const flatten = point => coordsOnPlane(point, plane);
+  const planar = result.loops.map(loop => loop.map(flatten));
+  result.area = result.loops.reduce((sum, loop, i) => {
+    const nesting = planar.filter((other, j) => j !== i && insidePolygon(planar[i][0], other)).length;
+    return sum + polygonArea(loop, plane) * (nesting % 2 ? -1 : 1);
+  }, 0);
+  if (mesh.curved && result.loops.length) {
+    const isHorizontal = Math.abs(plane.normal[2]) > 1 - EPS;
+    const isVertical = Math.abs(plane.normal[2]) < EPS;
+    if (mesh.id === 'tube' && isHorizontal && result.loops.length === 2) result.label = '圆环';
+    else if (mesh.id === 'tube' && planar.some((loop, i) => planar.some((other, j) => i !== j && insidePolygon(loop[0], other)))) result.label = '带孔截面';
+    else if (mesh.id === 'sphere' || isHorizontal) result.label = '圆形';
+    else if (isVertical && mesh.id === 'cylinder') result.label = '矩形';
+    else if (isVertical && Math.abs(plane.offset) < EPS && mesh.id === 'cone') result.label = '三角形';
+    else if (isVertical && Math.abs(plane.offset) < EPS && mesh.id === 'frustum') result.label = '梯形';
+    else if (isVertical && Math.abs(plane.offset) < EPS && mesh.id === 'hemisphere') result.label = '半圆形';
+    else if (mesh.id === 'cylinder' && !isVertical && result.loops.every(loop => loop.every(point => point[2] > EPS && point[2] < mesh.bounds.max[2] - EPS))) result.label = '椭圆形';
+    else result.label = result.loops.length > 1 ? `${result.loops.length} 个轮廓` : '曲线截面';
+  }
+  return result;
+}
+
+function insidePolygon([x, y], polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [ax, ay] = polygon[i], [bx, by] = polygon[j];
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+function solidFaces(mesh, cam) {
+  return mesh.faces.filter(face => dot(face.normal, cam.out) > EPS)
+    .map(face => ({ face, depth: dot(face.center, cam.out) }))
+    .sort((a, b) => a.depth - b.depth).map(item => item.face);
+}
+
+function hitSolid(origin, direction, frontFaces) {
+  let closest = null;
+  for (const face of frontFaces) {
+    const depth = dot(face.normal, sub(face.points[0], origin)) / dot(face.normal, direction);
+    if (closest && depth <= closest.depth + EPS) continue;
+    const point = add(origin, mul(direction, depth));
+    const inside = face.points.every((a, i) => {
+      const b = face.points[(i + 1) % face.points.length];
+      return dot(cross(sub(b, a), sub(point, a)), face.normal) >= -EPS;
+    });
+    if (inside) closest = { face, depth, point };
+  }
+  return closest;
+}
+
+function drawSolid(view, cam, mesh, geometry, blueprint = false) {
+  const { ctx } = view;
+  const light = unit([-0.35,-0.6,1]);
+  const visibleFaces = new Set(geometry.map(face => face.index));
+  for (const face of geometry) {
+    const value = blueprint ? 86 : 71 + 20 * Math.max(0, dot(face.normal, light));
+    ctx.fillStyle = `hsl(209 49% ${value}%)`;
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = .7;
+    path(ctx, face.points.map(cam.project));
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#426b90';
+  ctx.lineWidth = blueprint ? .95 : 1.25;
+  for (const edge of mesh.edges) {
+    const count = edge.faces.filter(id => visibleFaces.has(id)).length;
+    if (!count) continue;
+    const [a, b] = edge.faces.map(id => mesh.faces[id]);
+    if (count > 1 && mesh.curved && a && b && dot(a.normal, b.normal) > .9) continue;
+    if (mesh.id === 'tube') {
+      const point = mul(add(...edge.points), .5);
+      const hit = hitSolid(point, cam.out, geometry);
+      if (hit?.depth > EPS) continue;
+    }
+    line(ctx, ...edge.points.map(cam.project));
+  }
+}
+
+function drawSolidThumbnail(canvas, mesh, viewName = 'iso') {
+  const view = sizeCanvas(canvas);
+  if (!view) return;
+  const { w, h } = view;
+  const { yaw, tilt } = viewName === 'iso' ? iso : viewAngles[viewName];
+  const basis = cameraBasis(yaw, tilt);
+  const { min, max } = mesh.bounds;
+  const center = mul(add(min, max), .5), ext = sub(max, min);
+  const scale = Math.min((w - 6) / dot(ext, basis.right.map(Math.abs)), (h - 5) / dot(ext, basis.up.map(Math.abs)));
+  const project = point => {
+    const rel = sub(point, center);
+    return [w / 2 + dot(basis.right, rel) * scale, h / 2 - dot(basis.up, rel) * scale];
+  };
+  const cam = { ...basis, project };
+  drawSolid(view, cam, mesh, solidFaces(mesh, cam), true);
+}
+
+function quickCut(mesh, kind) {
+  const [x,y,z] = mul(add(mesh.bounds.min, mesh.bounds.max), .5);
+  if (kind === 'level') return [[x,y,z], [x + 1,y,z], [x,y + 1,z]];
+  if (kind === 'vertical') return [[x,y,0], [x + 1,y,0], [x,y,1]];
+  return [[x,y,z], [x + 1,y,z + .45], [x,y + 1,z]];
+}
+</script>
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+const scene = $('scene');
+const EPS = 1e-7;
+const alphabet = ['A', 'B', 'C'];
+const iso = { yaw: .64, tilt: .52 };
+const minXY = -24, maxXY = 24, maxZ = 23, maxBlocks = 1000;
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const add = (a, b) => a.map((value, i) => value + b[i]);
+const sub = (a, b) => a.map((value, i) => value - b[i]);
+const mul = (a, scale) => a.map(value => value * scale);
+const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const length = a => Math.hypot(...a);
+const unit = a => mul(a, 1 / length(a));
+const key = xyz => xyz.join(',');
+const geomKey = xyz => xyz.map(value => Math.round(value * 1e7)).join(',');
+const edgeKey = (a, b) => [a, b].sort().join('|');
+const equals = (a, b) => length(sub(a, b)) < EPS;
+const fmt = (value, decimals = 2) => Number(value.toFixed(decimals)).toString();
+const formatPoint = xyz => xyz ? `(${xyz.map(value => fmt(value, 4)).join(', ')})` : '尚未选取';
+
+const faces = [
+  { axis: 2, sign: 1, color: '#c7def1', corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
+  { axis: 2, sign: -1, color: '#6993bc', corners: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]] },
+  { axis: 0, sign: 1, color: '#79a4cb', corners: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]] },
+  { axis: 0, sign: -1, color: '#86afd3', corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] },
+  { axis: 1, sign: 1, color: '#9ebfe1', corners: [[0,1,0],[0,1,1],[1,1,1],[1,1,0]] },
+  { axis: 1, sign: -1, color: '#9ebfe1', corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] }
+];
+const cubeVertices = Array.from({ length: 8 }, (_, i) => [i & 1, (i >> 1) & 1, (i >> 2) & 1]);
+const cubeEdges = cubeVertices.flatMap((_, i) => [1, 2, 4].filter(bit => (i & bit) === 0).map(bit => [i, i | bit]));
+
+function cellsIn(origin, size) {
+  const cells = [];
+  for (let x = 0; x < size[0]; x++) {
+    for (let y = 0; y < size[1]; y++) {
+      for (let z = 0; z < size[2]; z++) cells.push(add(origin, [x, y, z]));
+    }
+  }
+  return cells;
+}
+
+const presets = {
+  cube: cellsIn([0,0,0], [2,2,2]),
+  steps: cellsIn([0,0,0], [3,3,1]).concat(cellsIn([0,1,1], [3,2,1]), cellsIn([0,2,2], [3,1,1])),
+  hollow: cellsIn([0,0,0], [3,3,2]).filter(([x, y]) => x !== 1 || y !== 1),
+  wall: cellsIn([0,0,0], [4,1,3]).concat(cellsIn([0,1,0], [1,3,3])),
+  tower: cellsIn([0,0,0], [4,3,1]).concat(cellsIn([0,0,1], [2,2,3]), cellsIn([2,1,1], [2,2,2])),
+  bridge: cellsIn([0,0,0], [4,2,3]).filter(([x,,z]) => x === 0 || x === 3 || z === 2),
+  pyramid: cellsIn([0,0,0], [5,5,1]).concat(cellsIn([1,1,1], [3,3,1]), [[2,2,2]]),
+  corner: cellsIn([0,0,0], [3,3,3]).filter(([x,y,z]) => x !== 2 || y !== 0 || z !== 2),
+  cross: cellsIn([0,0,0], [3,3,3]).filter(cell => cell.filter(n => n !== 1).length <= 1)
+};
+const questions = [
+  { model: 'cube', points: [[0,0,1],[1,0,0],[0,1,0]], answer: 3, prompt: '切面经过同一角附近的三条棱。想象切掉一小块后留下的形状。' },
+  { model: 'cube', points: [[0,0,1],[2,0,1],[2,2,1]], answer: 4, prompt: '沿正方体中间的三个棱中点确定切面，截面有几条边？' },
+  { model: 'cube', points: [[0,0,1.25],[1,2,0],[2,0,.75]], answer: 5, prompt: '切面经过不等高的三个点。想一想它会在哪些面上留下线段。' },
+  { model: 'cube', points: [[0,1,2],[1,2,0],[2,0,1]], answer: 6, prompt: '这三个点位于不同方向的棱上。把切面延伸到其他面，数出截面边数。' },
+  { model: 'steps', points: [[0,0,0],[3,0,0],[0,3,3]], answer: 4, prompt: '斜面从阶梯底边延伸到最高处。沿切面正视时，外轮廓有几条边？' }
+];
+
+function validCell(cell) {
+  return Array.isArray(cell) && cell.length === 3 && cell.every(Number.isInteger) &&
+    cell[0] >= minXY && cell[0] <= maxXY && cell[1] >= minXY && cell[1] <= maxXY && cell[2] >= 0 && cell[2] <= maxZ;
+}
+function validPoint(point) {
+  return Array.isArray(point) && point.length === 3 && point.every(value => Number.isFinite(value) && Math.abs(value) <= 100);
+}
+function loadScene() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('spatial-reasoning-scene-v1'));
+    if (saved && Array.isArray(saved.blocks) && saved.blocks.length <= maxBlocks && saved.blocks.every(validCell) &&
+        Array.isArray(saved.points) && saved.points.length === 3 && saved.points.every(point => !point || validPoint(point))) return saved;
+  } catch (_) { /* The simulator also works when local storage is disabled. */ }
+  return { blocks: presets.steps, points: [[0,0,0],[3,1,0],[0,3,3]] };
+}
+const initial = loadScene();
+const state = {
+  blocks: new Map(initial.blocks.map(cell => [key(cell), cell])), points: initial.points.slice(), mode: 'cut',
+  tool: 'add', snap: 'vertex', camera: { ...iso, zoom: 1, label: '空间视图' }, history: [], hover: null,
+  curQuestion: 0, choice: null, revealed: false, sandbox: null,
+  solidId: 'cylinder', solidPoints: new Map(), solidHistory: [], blockPoints: null, blockSnap: null
+};
+
+const activeSolid = () => state.mode === 'solid' ? makeSolid(state.solidId) : null;
+const undoStack = () => state.mode === 'solid' ? state.solidHistory : state.history;
+const selectingPoints = () => state.mode === 'cut' || state.mode === 'solid';
+
+function snapshot() {
+  return { blocks: [...state.blocks.values()], points: state.points.slice() };
+}
+function restore(saved) {
+  state.blocks = new Map(saved.blocks.map(cell => [key(cell), cell]));
+  state.points = saved.points.slice();
+  state.hover = null;
+}
+function saveScene() {
+  if (!['cut', 'build'].includes(state.mode)) return;
+  try { localStorage.setItem('spatial-reasoning-scene-v1', JSON.stringify(snapshot())); } catch (_) { /* Optional. */ }
+}
+function remember() {
+  const stack = undoStack();
+  stack.push(state.mode === 'solid' ? state.points.slice() : snapshot());
+  if (stack.length > 60) stack.shift();
+}
+function status(message, tone = '') {
+  $('status').textContent = message;
+  $('status').dataset.tone = tone;
+}
+function modelBounds() {
+  const solid = activeSolid();
+  if (solid) return solid.bounds;
+  if (!state.blocks.size) return { min: [0,0,0], max: [3,3,2] };
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const cell of state.blocks.values()) {
+    cell.forEach((value, i) => { min[i] = Math.min(value, min[i]); max[i] = Math.max(value + 1, max[i]); });
+  }
+  return { min, max };
+}
+
+function planeFor(points) {
+  if (points.some(point => !point)) return null;
+  const [a, b, c] = points;
+  const ab = sub(b, a), ac = sub(c, a);
+  const raw = cross(ab, ac);
+  if (length(raw) <= EPS * Math.max(1, length(ab) * length(ac))) return { degenerate: true };
+  const normal = unit(raw), u = unit(ab), v = cross(normal, u);
+  return { a, normal, offset: dot(normal, a), u, v };
+}
+function coordsOnPlane(point, plane) {
+  const vector = sub(point, plane.a);
+  return [dot(vector, plane.u), dot(vector, plane.v)];
+}
+function intersectCube(origin, plane) {
+  const vertices = cubeVertices.map(vertex => add(origin, vertex));
+  const distances = vertices.map(vertex => dot(plane.normal, vertex) - plane.offset);
+  if (Math.min(...distances) > EPS || Math.max(...distances) < -EPS) return [];
+  const intersection = new Map();
+  function addUnique(point) { intersection.set(geomKey(point), point); }
+  vertices.forEach((point, index) => { if (Math.abs(distances[index]) <= EPS) addUnique(point); });
+  for (const [i, j] of cubeEdges) {
+    const a = distances[i], b = distances[j];
+    if ((a < -EPS && b > EPS) || (b < -EPS && a > EPS)) {
+      addUnique(add(vertices[i], mul(sub(vertices[j], vertices[i]), a / (a - b))));
+    }
+  }
+  const points = [...intersection.values()];
+  if (points.length < 3) return [];
+  const midpoint = mul(points.reduce(add, [0,0,0]), 1 / points.length);
+  function angle(point) {
+    const delta = sub(point, midpoint);
+    return Math.atan2(dot(delta, plane.v), dot(delta, plane.u));
+  }
+  return points.sort((a, b) => angle(a) - angle(b));
+}
+function polygonArea(pointList, plane) {
+  const xy = pointList.map(point => coordsOnPlane(point, plane));
+  return Math.abs(xy.reduce((area, a, i) => {
+    const b = xy[(i + 1) % xy.length];
+    return area + a[0] * b[1] - a[1] * b[0];
+  }, 0)) / 2;
+}
+function boundaryLoops(boundary) {
+  const neighbors = new Map();
+  for (const [start, end] of boundary) {
+    const a = geomKey(start), b = geomKey(end);
+    if (!neighbors.has(a)) neighbors.set(a, []);
+    if (!neighbors.has(b)) neighbors.set(b, []);
+    neighbors.get(a).push([b, end]);
+    neighbors.get(b).push([a, start]);
+  }
+  if ([...neighbors.values()].some(links => links.length !== 2)) return null;
+  const remaining = new Set(neighbors.keys()), loops = [];
+  while (remaining.size) {
+    const first = remaining.values().next().value;
+    let previous = null, current = first;
+    const loop = [];
+    do {
+      remaining.delete(current);
+      const next = neighbors.get(current).find(([neighbor]) => neighbor !== previous);
+      loop.push(neighbors.get(next[0]).find(([neighbor]) => neighbor === current)[1]);
+      previous = current;
+      current = next[0];
+    } while (current !== first);
+    const corners = loop.filter((point, i) => {
+      const before = sub(point, loop[(i + loop.length - 1) % loop.length]);
+      const after = sub(loop[(i + 1) % loop.length], point);
+      return length(cross(before, after)) > EPS * length(before) * length(after) || dot(before, after) <= 0;
+    });
+    loops.push(corners);
+  }
+  return loops;
+}
+function calculateSection(blocks, points) {
+  const plane = planeFor(points);
+  if (!plane || plane.degenerate) return { plane, patches: [], boundary: [], area: 0, loops: [] };
+  const uniquePatches = new Map();
+  for (const origin of blocks) {
+    const polygon = intersectCube(origin, plane);
+    if (polygon.length < 3 || polygonArea(polygon, plane) <= EPS) continue;
+    uniquePatches.set(polygon.map(geomKey).sort().join('|'), polygon);
+  }
+  const patches = [...uniquePatches.values()], edges = new Map();
+  let area = 0;
+  for (const polygon of patches) {
+    area += polygonArea(polygon, plane);
+    polygon.forEach((a, i) => {
+      const b = polygon[(i + 1) % polygon.length];
+      const id = edgeKey(geomKey(a), geomKey(b));
+      if (edges.has(id)) edges.delete(id);
+      else edges.set(id, [a, b]);
+    });
+  }
+  const boundary = [...edges.values()];
+  return { plane, patches, boundary, area, loops: boundaryLoops(boundary) };
+}
+
+function sizeCanvas(canvas) {
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return null;
+  const pixelRatio = Math.min(2, devicePixelRatio || 1);
+  const w = Math.round(width * pixelRatio), h = Math.round(height * pixelRatio);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  return { ctx, w: width, h: height };
+}
+function path(ctx, points, close = true) {
+  if (!points.length) return;
+  ctx.beginPath();
+  points.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+  if (close) ctx.closePath();
+}
+function line(ctx, a, b) { path(ctx, [a, b], false); ctx.stroke(); }
+const viewAngles = {
+  front: { yaw: 0, tilt: 0, label: '主视图' },
+  right: { yaw: Math.PI / 2, tilt: 0, label: '右视图' },
+  top: { yaw: 0, tilt: Math.PI / 2, label: '俯视图' }
+};
+function cameraBasis(yaw, tilt) {
+  const horizontal = [Math.sin(yaw), -Math.cos(yaw), 0];
+  const out = add(mul(horizontal, Math.cos(tilt)), [0,0,Math.sin(tilt)]);
+  const right = [Math.cos(yaw), Math.sin(yaw), 0];
+  return { right, out, up: cross(out, right) };
+}
+function cameraFor(view, bounds) {
+  const { w, h } = view;
+  const { yaw, tilt, zoom } = state.camera;
+  const { right, out, up } = cameraBasis(yaw, tilt);
+  const center = mul(add(bounds.min, bounds.max), .5);
+  const extent = sub(bounds.max, bounds.min);
+  const projected = direction => dot(extent, direction.map(Math.abs));
+  const scale = zoom * Math.min((w - 34) / Math.max(4.4, projected(right) * 1.46), (h - 86) / Math.max(3.9, projected(up) * 1.48));
+  const origin = [w / 2, h / 2 + 5];
+  function project(point) {
+    const delta = sub(point, center);
+    return [origin[0] + dot(right, delta) * scale, origin[1] - dot(up, delta) * scale];
+  }
+  function unproject([x, y]) {
+    return add(center, add(mul(right, (x - origin[0]) / scale), mul(up, (origin[1] - y) / scale)));
+  }
+  return { right, up, out, scale, project, unproject };
+}
+function drawGrid(view, cam, bounds) {
+  const {ctx, w, h} = view;
+  ctx.fillStyle = '#eaf2fa';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#c3d4e565';
+  for (let y = 8; y < h; y += 15) for (let x = 8; x < w; x += 15) ctx.fillRect(x, y, 1, 1);
+  const { min, max } = bounds;
+  const x0 = Math.min(-2, min[0] - 2), x1 = Math.max(5, max[0] + 2);
+  const y0 = Math.min(-2, min[1] - 2), y1 = Math.max(5, max[1] + 2);
+  const gridPoint = (x, y) => cam.project([x, y, 0]);
+  ctx.lineWidth = 1;
+  for (let x = x0; x <= x1; x++) {
+    ctx.strokeStyle = x === 0 ? '#829fbb' : '#bacde0';
+    line(ctx, gridPoint(x, y0), gridPoint(x, y1));
+  }
+  for (let y = y0; y <= y1; y++) {
+    ctx.strokeStyle = y === 0 ? '#829fbb' : '#bacde0';
+    line(ctx, gridPoint(x0, y), gridPoint(x1, y));
+  }
+}
+function drawAxes(view, cam) {
+  const { ctx, h } = view;
+  const origin = [37, h - 59];
+  ctx.font = 'bold 11px monospace';
+  [[1,0,0],[0,1,0],[0,0,1]].forEach((axis, i) => {
+    const xy = [dot(cam.right, axis), -dot(cam.up, axis)];
+    if (length(xy) < EPS) return;
+    const end = add(origin, mul(xy, 26));
+    ctx.strokeStyle = ['#2b5784', '#426b76', '#48517c'][i];
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = 1.8;
+    line(ctx, origin, end);
+    const label = add(end, mul(unit(xy), 8));
+    ctx.fillText('XYZ'[i], label[0] - 3, label[1] + 3);
+  });
+}
+function faceGeometry(cam) {
+  const visible = [];
+  for (const cell of state.blocks.values()) {
+    for (const face of faces) {
+      if (cam.out[face.axis] * face.sign <= EPS) continue;
+      const neighbor = cell.slice();
+      neighbor[face.axis] += face.sign;
+      if (state.blocks.has(key(neighbor))) continue;
+      const points = face.corners.map(corner => add(cell, corner));
+      const middle = mul(points.reduce(add, [0,0,0]), .25);
+      visible.push({ ...face, points, cell, depth: dot(middle, cam.out) });
+    }
+  }
+  visible.sort((a, b) => a.depth - b.depth);
+  return visible;
+}
+
+// Merge consecutive exposed unit edges into the model's actual exterior edges.
+function exteriorMidpoints() {
+  const edges = new Map();
+  for (const cell of state.blocks.values()) {
+    for (const face of faces) {
+      const neighbor = cell.slice();
+      neighbor[face.axis] += face.sign;
+      if (state.blocks.has(key(neighbor))) continue;
+      const corners = face.corners.map(corner => add(cell, corner));
+      corners.forEach((a, i) => {
+        const b = corners[(i + 1) % 4];
+        const id = edgeKey(key(a), key(b));
+        if (!edges.has(id)) edges.set(id, { points: [a, b], axes: new Set() });
+        edges.get(id).axes.add(face.axis);
+      });
+    }
+  }
+  const lines = new Map();
+  const atVertex = new Map();
+  for (const edge of edges.values()) {
+    if (edge.axes.size < 2) continue;
+    const [a, b] = edge.points;
+    const axis = a.findIndex((value, i) => value !== b[i]);
+    const id = key([axis, ...a.filter((_, i) => i !== axis)]);
+    const start = a[axis] < b[axis] ? a : b;
+    if (!lines.has(id)) lines.set(id, { axis, starts: [] });
+    lines.get(id).starts.push(start);
+    for (const point of [a, b]) {
+      const location = key(point);
+      if (!atVertex.has(location)) atVertex.set(location, new Set());
+      atVertex.get(location).add(axis);
+    }
+  }
+  const midpoints = [];
+  for (const { axis, starts } of lines.values()) {
+    starts.sort((a, b) => a[axis] - b[axis]);
+    let start = starts[0];
+    for (let i = 0; i < starts.length; i++) {
+      const end = starts[i].slice();
+      end[axis]++;
+      if (starts[i + 1]?.[axis] === end[axis] && atVertex.get(key(end)).size === 1) continue;
+      midpoints.push(mul(add(start, end), .5));
+      start = starts[i + 1];
+    }
+  }
+  return midpoints;
+}
+
+function fillSection(ctx, patches, project, solid) {
+  if (!solid) {
+    for (const polygon of patches) { path(ctx, polygon.map(project)); ctx.fill(); }
+    return;
+  }
+  ctx.beginPath();
+  for (const polygon of patches) {
+    const [first, ...rest] = polygon.map(project);
+    ctx.moveTo(...first);
+    for (const point of rest) ctx.lineTo(...point);
+    ctx.closePath();
+  }
+  ctx.fill('evenodd');
+}
+
+function drawScene(view, cam, bounds, geometry, section, solid) {
+  const { ctx } = view;
+  drawGrid(view, cam, bounds);
+  ctx.lineJoin = 'round';
+  if (solid) drawSolid(view, cam, solid, geometry);
+  else for (const face of geometry) {
+    path(ctx, face.points.map(cam.project));
+    ctx.fillStyle = face.color;
+    ctx.fill();
+    ctx.lineWidth = 1.05;
+    ctx.strokeStyle = '#527b9d';
+    ctx.stroke();
+  }
+  const showSlice = sectionVisible() && $('show-plane').checked;
+  if (showSlice && section.plane && !section.plane.degenerate) {
+    if (!section.patches.length) {
+      const points = state.points.map(cam.project);
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = '#a73555';
+      ctx.lineWidth = 1.6;
+      path(ctx, points);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.fillStyle = '#db557d64';
+    fillSection(ctx, section.patches, cam.project, solid);
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#a22c50';
+    for (const edge of section.boundary) line(ctx, ...edge.map(cam.project));
+  }
+  if (state.mode !== 'build') {
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    state.points.forEach((point, i) => {
+      if (!point) return;
+      const [x, y] = cam.project(point);
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, 2 * Math.PI);
+      ctx.fillStyle = '#a73555';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.fillStyle = 'white';
+      ctx.fillText(alphabet[i], x, y + .5);
+    });
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  }
+  if (state.hover?.point && selectingPoints()) {
+    const [x, y] = cam.project(state.hover.point);
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#a73555'; ctx.stroke();
+  }
+  if (state.hover?.outline && state.mode === 'build') {
+    ctx.setLineDash([5, 3]); ctx.lineWidth = 1.7;
+    ctx.strokeStyle = state.tool === 'add' ? '#0d497a' : '#a73555';
+    const points = state.hover.outline.map(cam.project);
+    for (const [a, b] of cubeEdges) line(ctx, points[a], points[b]);
+    ctx.setLineDash([]);
+  }
+  drawAxes(view, cam);
+}
+
+function renderProjection(name, bounds) {
+  const solid = activeSolid();
+  if (solid) { drawSolidThumbnail($(name), solid, name); return; }
+  const view = sizeCanvas($(name));
+  if (!view) return;
+  const {ctx,w,h} = view;
+  const [horizontal, vertical, depth, sign] = { front: [0,2,1,-1], right: [1,2,0,1], top: [0,1,2,1] }[name];
+  const selected = new Map();
+  for (const cell of state.blocks.values()) {
+    const cellKey = key([cell[horizontal], cell[vertical]]);
+    if (!selected.has(cellKey) || (cell[depth] - selected.get(cellKey)[depth]) * sign > 0) selected.set(cellKey, cell);
+  }
+  const width = bounds.max[horizontal] - bounds.min[horizontal], height = bounds.max[vertical] - bounds.min[vertical];
+  const s = Math.min((w - 10) / width, (h - 10) / height, 19);
+  const left = (w - width * s) / 2, bottom = (h + height * s) / 2;
+  ctx.lineWidth = 1;
+  for (const cell of selected.values()) {
+    const x = left + (cell[horizontal] - bounds.min[horizontal]) * s, y = bottom - (cell[vertical] + 1 - bounds.min[vertical]) * s;
+    ctx.fillStyle = ['#9ebfe1', '#86afd3', '#c7def1'][name === 'front' ? 0 : name === 'right' ? 1 : 2];
+    ctx.fillRect(x, y, s, s);
+  }
+  for (const cell of selected.values()) {
+    const x = left + (cell[horizontal] - bounds.min[horizontal]) * s;
+    const y = bottom - (cell[vertical] + 1 - bounds.min[vertical]) * s;
+    ctx.strokeStyle = '#527b9d';
+    const u = cell[horizontal], v = cell[vertical];
+    const borders = [
+      [u - 1, v, [x, y], [x, y + s]], [u + 1, v, [x + s, y], [x + s, y + s]],
+      [u, v - 1, [x, y + s], [x + s, y + s]], [u, v + 1, [x, y], [x + s, y]]
+    ];
+    for (const [nu, nv, a, b] of borders) {
+      const neighbor = selected.get(key([nu, nv]));
+      if (!neighbor || (cell[depth] - neighbor[depth]) * sign > 0) line(ctx, a, b);
+    }
+  }
+}
+function sectionVisible() {
+  return selectingPoints() || (state.mode === 'practice' && state.revealed);
+}
+function renderSection(section) {
+  const view = sizeCanvas($('section-diagram'));
+  if (!view) return;
+  const {ctx,w,h} = view;
+  const label = $('section-shape'), info = $('section-info'), equation = $('section-equation');
+  label.textContent = '';
+  equation.textContent = '';
+  let message = '';
+  if (!sectionVisible()) message = '选好答案后，验证并显示截面';
+  else if (!section.plane) message = '选取三个点，显示截面';
+  else if (section.plane.degenerate) message = '三点共线，请更换其中一点';
+  else if (!section.patches.length) message = '切面没有截出有面积的图形';
+  if (message) {
+    info.textContent = '';
+    ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#526679';
+    ctx.fillText(message, w / 2, h / 2 + 4);
+    ctx.textAlign = 'start';
+    return;
+  }
+  if (section.label) label.textContent = section.label;
+  else if (section.loops?.length === 1) label.textContent = `${section.loops[0].length} 边形`;
+  else if (section.loops?.length > 1) label.textContent = `${section.loops.length} 条闭合轮廓`;
+  else label.textContent = '复合轮廓';
+  info.textContent = `面积 ${section.approx ? '约 ' : ''}${fmt(section.area, 3)} 平方单位`;
+  const { plane } = section;
+  equation.textContent = `平面  ${plane.normal.map((value, i) => `${fmt(value, 3)}${'xyz'[i]}`).join(' + ').replaceAll('+ -', '− ')} = ${fmt(plane.offset, 3)}`;
+  const polygons = section.patches.map(polygon => polygon.map(point => coordsOnPlane(point, plane)));
+  const vertices = polygons.flat(), xs = vertices.map(p => p[0]), ys = vertices.map(p => p[1]);
+  const left = Math.min(...xs), right = Math.max(...xs), bottom = Math.min(...ys), top = Math.max(...ys);
+  const scale = Math.min((w - 25) / (right - left), (h - 25) / (top - bottom), 80);
+  const sx = x => w / 2 + (x - (left + right) / 2) * scale;
+  const sy = y => h / 2 - (y - (bottom + top) / 2) * scale;
+  const map = ([x, y]) => [sx(x), sy(y)];
+  ctx.lineWidth = 1; ctx.strokeStyle = '#d6e1ed';
+  for (let x = sx(0) % 16; x <= w; x += 16) line(ctx, [x, 0], [x, h]);
+  for (let y = sy(0) % 16; y <= h; y += 16) line(ctx, [0, y], [w, y]);
+  ctx.fillStyle = '#ebbbcc';
+  fillSection(ctx, polygons, map, activeSolid());
+  ctx.strokeStyle = '#a73555'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+  for (const edge of section.boundary) line(ctx, ...edge.map(point => map(coordsOnPlane(point, plane))));
+}
+
+let frame, rendered, section = calculateSection(state.blocks.values(), state.points);
+let midpointBlocks, midpoints = [];
+function render() {
+  frame = null;
+  const view = sizeCanvas(scene);
+  if (!view) return;
+  const solid = activeSolid(), bounds = modelBounds(), cam = cameraFor(view, bounds);
+  const geometry = solid ? solidFaces(solid, cam) : faceGeometry(cam);
+  rendered = { cam, geometry, solid };
+  drawScene(view, cam, bounds, geometry, section, solid);
+}
+function requestRender() { if (!frame) frame = requestAnimationFrame(render); }
+function resizeAll() {
+  requestRender();
+  const bounds = modelBounds();
+  ['front','right','top'].forEach(name => renderProjection(name, bounds));
+  renderSection(section);
+}
+function updatePressed(selector, field, value) {
+  document.querySelectorAll(selector).forEach(button => button.setAttribute('aria-pressed', String(button.dataset[field] === String(value))));
+}
+function displayPoints() {
+  for (let i = 0; i < 3; i++) {
+    $(`current-point-${i}`).textContent = formatPoint(state.points[i]);
+    $(`remove-point-${i}`).disabled = !state.points[i];
+  }
+}
+function update(message, tone = '') {
+  const solid = activeSolid();
+  section = solid ? solidSection(solid, state.points) : calculateSection(state.blocks.values(), state.points);
+  if (solid) state.solidPoints.set(state.solidId, state.points.slice());
+  $('model-count').textContent = solid ? solidCatalog[solid.id].name : `${state.blocks.size} 个单位方块`;
+  $('body-legend').textContent = solid ? '单体模型' : '积木';
+  $('clear-model').hidden = Boolean(solid);
+  $('clear-model').disabled = state.mode === 'practice' || (!state.blocks.size && !state.points.some(Boolean));
+  $('undo').disabled = !undoStack().length || state.mode === 'practice';
+  $('clear-points').disabled = !state.points.some(Boolean);
+  $('slice-legend').hidden = !sectionVisible() || !$('show-plane').checked;
+  displayPoints();
+  if (!message && selectingPoints()) {
+    if (section.plane?.degenerate) { message = '三点共线。删除或替换一个点，再确定切面。'; tone = 'warn'; }
+    else if (section.plane && !section.patches.length) { message = '已确定切面，但没有截出有面积的图形。'; tone = 'warn'; }
+    else if (section.plane) message = '已确定切面。点击 × 替换单点，或在模型上重新选 A 点。';
+    else message = `点击物体表面，选取 ${alphabet[state.points.findIndex(point => !point)]} 点。`;
+  }
+  if (!message && state.mode === 'build') message = state.tool === 'add' ? '点击地面或方块的面放置积木。' : '点击已有方块，移除一个单位方块。';
+  if (!message) message = '拖动模型，从不同方向观察三个标记点。';
+  status(message, tone);
+  saveScene();
+  resizeAll();
+}
+
+function rayHit(xy) {
+  if (!rendered) return null;
+  const { cam, geometry, solid } = rendered;
+  const origin = cam.unproject(xy);
+  if (solid) return hitSolid(origin, cam.out, geometry);
+  let selected = null;
+  for (const face of geometry) {
+    const depth = (face.points[0][face.axis] - origin[face.axis]) / cam.out[face.axis];
+    if (selected && depth <= selected.depth + EPS) continue;
+    const point = add(origin, mul(cam.out, depth));
+    if (!point.every((value, i) => i === face.axis || (value >= face.cell[i] - EPS && value <= face.cell[i] + 1 + EPS))) continue;
+    point[face.axis] = face.points[0][face.axis];
+    selected = { depth, face, point };
+  }
+  if (selected) return selected;
+  if (Math.abs(cam.out[2]) < EPS) return null;
+  const point = add(origin, mul(cam.out, -origin[2] / cam.out[2]));
+  point[2] = 0;
+  return { face: null, point };
+}
+function snapPoint(hit, xy) {
+  if (state.snap === 'free') return hit?.face ? hit.point.map(value => Number(value.toFixed(6))) : null;
+  if (rendered?.solid) {
+    const { solid, cam } = rendered;
+    const candidates = state.snap === 'vertex' ? solid.vertices : solid.edges.map(({ points }) => mul(add(...points), .5));
+    let closest = null, distance = 27;
+    for (const point of candidates) {
+      const projected = cam.project(point);
+      const delta = length(sub(projected, xy));
+      if (delta >= distance) continue;
+      const atPoint = rayHit(projected);
+      if (!atPoint || !equals(atPoint.point, point)) continue;
+      closest = point;
+      distance = delta;
+    }
+    return closest;
+  }
+  if (state.snap === 'midpoint') {
+    // Rebuild when the occupied cells change, including in-place adds and removes.
+    const current = [...state.blocks.keys()].join('|');
+    if (midpointBlocks !== current) { midpointBlocks = current; midpoints = exteriorMidpoints(); }
+    let closest = null, distance = 27;
+    for (const point of midpoints) {
+      const xyProjected = rendered.cam.project(point);
+      const delta = length(sub(xyProjected, xy));
+      if (delta >= distance) continue;
+      const atPoint = rayHit(xyProjected);
+      if (!atPoint?.face || !equals(atPoint.point, point)) continue;
+      closest = point;
+      distance = delta;
+    }
+    return closest;
+  }
+  if (!hit?.face) return null;
+  const candidates = hit.face.points;
+  return candidates.reduce((closest, candidate) => {
+    const project = rendered.cam.project;
+    return length(sub(project(candidate), xy)) < length(sub(project(closest), xy)) ? candidate : closest;
+  });
+}
+function blockSize() {
+  const fields = ['size-x', 'size-y', 'size-z'].map($);
+  if (!fields.every(field => field.value !== '' && field.validity.valid)) return null;
+  return fields.map(field => Number(field.value));
+}
+function placementOrigin(hit, size) {
+  if (!hit.face) return [Math.floor(hit.point[0] + EPS), Math.floor(hit.point[1] + EPS), 0];
+  const origin = hit.face.cell.slice(), { axis, sign } = hit.face;
+  origin[axis] += sign === 1 ? 1 : -size[axis];
+  return origin;
+}
+function boxVertices(origin, size) { return cubeVertices.map(vertex => add(origin, vertex.map((value, i) => value * size[i]))); }
+function place(origin, size) {
+  if (!size) { status('尺寸为 1–12 的整数。', 'warn'); return; }
+  const cells = cellsIn(origin, size);
+  if (!cells.every(validCell)) { status('超出搭建范围。X、Y 为 −24 至 24，Z 为 0 至 23。', 'warn'); return; }
+  if (cells.some(cell => state.blocks.has(key(cell)))) { status('积木有重叠。请调整位置或缩小尺寸。', 'warn'); return; }
+  if (state.blocks.size + cells.length > maxBlocks) { status(`模型最多容纳 ${maxBlocks} 个单位方块。`, 'warn'); return; }
+  remember();
+  for (const cell of cells) state.blocks.set(key(cell), cell);
+  state.hover = null;
+  update(`已放置 ${cells.length} 个单位方块。`);
+}
+function addPoint(point) {
+  if (!validPoint(point)) { status('请输入 −100 到 100 之间的有效坐标。', 'warn'); return; }
+  const slot = state.points.findIndex(value => !value);
+  if (slot >= 0 && state.points.some(value => value && equals(point, value))) { status('这个点已选过，请选择另一个点。', 'warn'); return; }
+  remember();
+  if (slot < 0) state.points = [point, null, null];
+  else state.points[slot] = point;
+  state.hover = null;
+  update();
+}
+function clickScene(xy) {
+  if (state.mode === 'practice') return;
+  const hit = rayHit(xy);
+  if (selectingPoints()) {
+    const point = snapPoint(hit, xy);
+    if (point) addPoint(point);
+    else status(state.snap === 'midpoint' ? '请点击可见外棱的中点，或切换到面上任意点。' : '请选择物体表面，或在右侧按坐标选点。', 'warn');
+    return;
+  }
+  if (!hit || (!hit.face && state.tool === 'remove')) { status('请选择可见的方块或地面。', 'warn'); return; }
+  if (state.tool === 'remove') {
+    remember();
+    state.blocks.delete(key(hit.face.cell));
+    state.hover = null;
+    update('已移除一个单位方块。');
+  } else {
+    const size = blockSize();
+    place(size ? placementOrigin(hit, size) : null, size);
+  }
+}
+function hoverScene(xy) {
+  const hit = rayHit(xy);
+  state.hover = null;
+  if (selectingPoints()) {
+    const point = snapPoint(hit, xy);
+    if (point) state.hover = { point };
+  }
+  if (hit && state.mode === 'build') {
+    const size = blockSize();
+    if (state.tool === 'add' && size) state.hover = { outline: boxVertices(placementOrigin(hit, size), size) };
+    if (state.tool === 'remove' && hit.face) state.hover = { outline: boxVertices(hit.face.cell, [1,1,1]) };
+  }
+  requestRender();
+}
+
+function setView(name) {
+  const options = { ...viewAngles, iso: { ...iso, label: '空间视图' } };
+  state.camera = { ...options[name], zoom: 1 };
+  state.hover = null;
+  $('view-name').textContent = state.camera.label;
+  requestRender();
+}
+function orbit(dx, dy) {
+  state.camera.yaw -= dx * .009;
+  state.camera.tilt = clamp(state.camera.tilt + dy * .008, -1.45, Math.PI / 2);
+  state.camera.label = '空间视图';
+  $('view-name').textContent = state.camera.label;
+  state.hover = null;
+  requestRender();
+}
+function zoom(factor) {
+  state.camera.zoom = clamp(state.camera.zoom * factor, .45, 3);
+  state.hover = null;
+  requestRender();
+}
+function undo() {
+  const stack = undoStack();
+  if (state.mode === 'practice' || !stack.length) return;
+  if (state.mode === 'solid') state.points = stack.pop();
+  else restore(stack.pop());
+  update('已撤销上一步。');
+}
+function startQuestion() {
+  const question = questions[state.curQuestion];
+  state.choice = null; state.revealed = false;
+  restore({ blocks: presets[question.model], points: question.points });
+  $('question-prompt').textContent = question.prompt;
+  $('practice-points').textContent = question.points.map((point, i) => `${alphabet[i]} ${formatPoint(point)}`).join(' · ');
+  $('practice-feedback').textContent = '';
+  $('practice-feedback').dataset.tone = '';
+  $('reveal').disabled = true;
+  $('reveal').textContent = '验证并显示截面';
+  document.querySelectorAll('[data-answer]').forEach(button => { button.disabled = false; button.setAttribute('aria-pressed', 'false'); });
+  $('show-plane').checked = true;
+  setView('iso');
+  update();
+}
+function syncSolidControls() {
+  const solid = activeSolid();
+  $('model-library').hidden = !solid;
+  $('solid-presets').hidden = !solid;
+  $('smooth-hint').hidden = !solid?.curved;
+  document.querySelectorAll('[data-snap]').forEach(button => {
+    button.disabled = Boolean(solid?.curved && button.dataset.snap !== 'free');
+  });
+  if (solid?.curved) state.snap = 'free';
+  updatePressed('[data-snap]', 'snap', state.snap);
+  if (!solid) return;
+  $('solid-name').textContent = solidCatalog[solid.id].name;
+  $('solid-description').textContent = solidCatalog[solid.id].tip;
+  updatePressed('[data-solid]', 'solid', solid.id);
+}
+function chooseSolid(id) {
+  state.solidId = id;
+  state.solidHistory = [];
+  state.points = state.solidPoints.get(id)?.slice() ?? quickCut(makeSolid(id), 'level');
+  syncSolidControls();
+  setView('iso');
+  update();
+}
+function setMode(mode) {
+  if (state.mode === mode) return;
+  if (state.mode === 'solid') {
+    state.points = state.blockPoints;
+    state.snap = state.blockSnap;
+    state.camera = state.blockCamera;
+    $('view-name').textContent = state.camera.label;
+  }
+  if (state.mode === 'practice') {
+    restore(state.sandbox);
+    state.camera = state.sandbox.camera;
+    $('view-name').textContent = state.camera.label;
+    state.sandbox = null;
+  }
+  if (mode === 'practice') state.sandbox = { ...snapshot(), camera: state.camera };
+  if (mode === 'solid') {
+    state.blockPoints = state.points.slice();
+    state.blockSnap = state.snap;
+    state.blockCamera = state.camera;
+  }
+  state.mode = mode;
+  state.hover = null;
+  $('build').hidden = mode !== 'build';
+  $('cut').hidden = !selectingPoints();
+  $('practice').hidden = mode !== 'practice';
+  $('section-panel').hidden = mode === 'build';
+  $('display-controls').hidden = mode === 'build';
+  $('presets').hidden = mode === 'practice' || mode === 'solid';
+  updatePressed('[data-mode]', 'mode', state.mode);
+  syncSolidControls();
+  if (mode === 'practice') startQuestion();
+  else if (mode === 'solid') chooseSolid(state.solidId);
+  else update();
+}
+
+const pointerPosition = event => {
+  const rect = scene.getBoundingClientRect();
+  return [event.clientX - rect.left, event.clientY - rect.top];
+};
+let gesture = null;
+scene.addEventListener('pointerdown', event => {
+  if (gesture || !event.isPrimary || event.button !== 0) return;
+  const xy = pointerPosition(event);
+  gesture = { id: event.pointerId, start: xy, previous: xy, moving: false };
+  scene.setPointerCapture(event.pointerId);
+});
+scene.addEventListener('pointermove', event => {
+  if (!event.isPrimary) return;
+  const xy = pointerPosition(event);
+  if (!gesture) { hoverScene(xy); return; }
+  if (gesture.id !== event.pointerId) return;
+  if (!gesture.moving && length(sub(xy, gesture.start)) > 5) { gesture.moving = true; scene.classList.add('orbiting'); }
+  if (gesture.moving) {
+    const [dx, dy] = sub(xy, gesture.previous);
+    orbit(dx, dy);
+  }
+  gesture.previous = xy;
+});
+function endGesture(event) {
+  if (!gesture || gesture.id !== event.pointerId) return;
+  const xy = pointerPosition(event);
+  const click = event.type === 'pointerup' && !gesture.moving && length(sub(xy, gesture.start)) <= 5;
+  gesture = null;
+  scene.classList.remove('orbiting');
+  if (click) clickScene(xy);
+}
+scene.addEventListener('pointerup', endGesture);
+scene.addEventListener('pointercancel', endGesture);
+scene.addEventListener('lostpointercapture', endGesture);
+scene.addEventListener('pointerleave', () => { state.hover = null; requestRender(); });
+scene.addEventListener('wheel', event => { event.preventDefault(); zoom(Math.exp(clamp(-event.deltaY * .0016, -.4, .4))); }, { passive: false });
+scene.addEventListener('keydown', event => {
+  const moves = { ArrowLeft: [-13,0], ArrowRight: [13,0], ArrowUp: [0,13], ArrowDown: [0,-13] };
+  if (moves[event.key]) { event.preventDefault(); orbit(...moves[event.key]); }
+});
+
+for (let i = 0; i < 3; i++) {
+  const row = document.createElement('div');
+  row.className = 'point';
+  row.innerHTML = `<span class="letter">${alphabet[i]}</span><output id="current-point-${i}"></output><button type="button" id="remove-point-${i}" aria-label="移除 ${alphabet[i]} 点">×</button>`;
+  $('points').append(row);
+  $(`remove-point-${i}`).addEventListener('click', () => { remember(); state.points[i] = null; update(); });
+}
+for (const button of document.querySelectorAll('[data-mode]')) button.addEventListener('click', () => setMode(button.dataset.mode));
+function chooseBlockPreset(id) {
+  remember();
+  restore({ blocks: presets[id], points: [null, null, null] });
+  setView('iso');
+  update();
+}
+for (const button of document.querySelectorAll('[data-preset]')) button.addEventListener('click', () => chooseBlockPreset(button.dataset.preset));
+$('more-blocks').addEventListener('change', event => {
+  if (event.target.value) chooseBlockPreset(event.target.value);
+  event.target.value = '';
+});
+for (const button of document.querySelectorAll('[data-cut]')) button.addEventListener('click', () => {
+  remember();
+  state.points = quickCut(activeSolid(), button.dataset.cut);
+  state.hover = null;
+  update();
+});
+const tileObserver = new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    if (target.clientWidth) drawSolidThumbnail(target, makeSolid(target.parentElement.dataset.solid));
+  }
+});
+for (const [id, spec] of Object.entries(solidCatalog)) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'model-tile';
+  button.dataset.solid = id;
+  button.setAttribute('aria-pressed', 'false');
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.textContent = spec.name;
+  button.append(canvas, label);
+  button.addEventListener('click', () => chooseSolid(id));
+  $('model-grid').append(button);
+  tileObserver.observe(canvas);
+}
+for (const button of document.querySelectorAll('[data-tool]')) button.addEventListener('click', () => {
+  state.tool = button.dataset.tool; state.hover = null;
+  updatePressed('[data-tool]', 'tool', state.tool); update();
+});
+for (const button of document.querySelectorAll('[data-snap]')) button.addEventListener('click', () => {
+  state.snap = button.dataset.snap; state.hover = null;
+  updatePressed('[data-snap]', 'snap', state.snap); requestRender();
+});
+for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => setView(button.dataset.view));
+$('block-form').addEventListener('submit', event => {
+  event.preventDefault();
+  place(['block-x', 'block-y', 'block-z'].map(id => $(id).valueAsNumber), blockSize());
+});
+$('point-form').addEventListener('submit', event => {
+  event.preventDefault();
+  addPoint(['point-x', 'point-y', 'point-z'].map(id => $(id).valueAsNumber));
+});
+$('clear-points').addEventListener('click', () => { remember(); state.points = [null, null, null]; state.hover = null; update(); });
+$('clear-model').addEventListener('click', () => { remember(); restore({ blocks: [], points: [null, null, null] }); setView('iso'); update('已清空。可撤销或载入示例。'); });
+$('undo').addEventListener('click', undo);
+$('fit').addEventListener('click', () => setView('iso'));
+$('zoom-in').addEventListener('click', () => zoom(1.2));
+$('zoom-out').addEventListener('click', () => zoom(1 / 1.2));
+$('show-plane').addEventListener('change', () => { $('slice-legend').hidden = !sectionVisible() || !$('show-plane').checked; requestRender(); });
+window.addEventListener('keydown', event => {
+  if (!(event.target instanceof HTMLElement) || event.target.matches('input, textarea, [contenteditable]')) return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) { event.preventDefault(); undo(); }
+});
+for (const button of document.querySelectorAll('[data-answer]')) button.addEventListener('click', () => {
+  state.choice = Number(button.dataset.answer);
+  updatePressed('[data-answer]', 'answer', state.choice);
+  $('reveal').disabled = false;
+});
+$('next-question').addEventListener('click', () => {
+  state.curQuestion = (state.curQuestion + 1) % questions.length;
+  startQuestion();
+});
+$('reveal').addEventListener('click', () => {
+  const correct = state.choice === questions[state.curQuestion].answer;
+  state.revealed = true;
+  $('practice-feedback').textContent = `${correct ? '答对了。' : '再看一下轮廓。'}截面有 ${questions[state.curQuestion].answer} 条边。`;
+  $('practice-feedback').dataset.tone = correct ? '' : 'warn';
+  $('reveal').disabled = true;
+  $('reveal').textContent = '已显示截面';
+  document.querySelectorAll('[data-answer]').forEach(button => { button.disabled = true; });
+  $('show-plane').checked = true;
+  update();
+});
+
+function drawMark() {
+  const view = sizeCanvas($('mark'));
+  if (!view) return;
+  const {ctx,w,h} = view;
+  ctx.scale(w / 34, h / 34);
+  ctx.strokeStyle = '#164e85'; ctx.lineWidth = 1.25; ctx.lineJoin = 'round';
+  path(ctx, [[17,4],[29,10],[29,23],[17,30],[5,23],[5,10]]); ctx.stroke();
+  path(ctx, [[5,10],[17,16],[29,10]], false); ctx.stroke();
+  line(ctx, [17,16], [17,30]);
+  ctx.strokeStyle = '#a73555'; ctx.lineWidth = 1.7;
+  path(ctx, [[5,17],[23,8],[29,16],[17,23]]); ctx.stroke();
+}
+new ResizeObserver(resizeAll).observe(scene);
+new ResizeObserver(drawMark).observe($('mark'));
+update();
+</script>
+</body>
+</html>
